@@ -24,8 +24,19 @@ function escapeHtml(value = "") {
     .replaceAll("'", "&#039;");
 }
 
+function formatRupiah(amount) {
+  const num = Number(amount);
+  if (!Number.isFinite(num) || num <= 0) return "Hubungi Kami";
+  return `Rp ${num.toLocaleString("id-ID", { maximumFractionDigits: 0 })}`;
+}
+
 function normalizeProduct(row) {
   const category = row.categories || {};
+  const cleanLabel =
+    typeof row.price_label === "string" && row.price_label.trim()
+      ? row.price_label.trim()
+      : null;
+
   return {
     id: row.code,
     dbId: row.id,
@@ -34,14 +45,7 @@ function normalizeProduct(row) {
     category: category.name || "Tanpa Kategori",
     categoryId: row.category_id,
     categoryIcon: category.icon || "◆",
-    price:
-      row.price_label ||
-      (row.price
-        ? new Intl.NumberFormat("id-ID", {
-            style: "currency",
-            currency: "IDR",
-          }).format(row.price)
-        : "Hubungi Kami"),
+    price: cleanLabel || formatRupiah(row.price),
     icon: category.icon || "◆",
     desc: row.short_description || row.description || "",
     description: row.description || row.short_description || "",
@@ -53,11 +57,11 @@ function normalizeProduct(row) {
 
 function productCard(p) {
   const visual = p.image
-    ? `<img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" loading="lazy">`
+    ? `<img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" loading="lazy" decoding="async">`
     : `<span class="product-icon">${escapeHtml(p.icon)}</span>`;
 
   return `<article class="product-card">
-    <button class="product-visual" data-id="${escapeHtml(p.dbId)}" aria-label="Lihat ${escapeHtml(p.name)}">
+    <button type="button" class="product-visual" data-id="${escapeHtml(p.dbId)}" aria-label="Lihat ${escapeHtml(p.name)}">
       ${visual}
       <span class="product-code">${escapeHtml(p.id)}</span>
       ${p.featured ? '<span class="featured">Pilihan</span>' : ""}
@@ -65,10 +69,10 @@ function productCard(p) {
     <div class="product-info">
       <span class="product-category">${escapeHtml(p.category)}</span>
       <h3>${escapeHtml(p.name)}</h3>
-      <p>${escapeHtml(p.desc)}</p>
+      <p class="product-desc">${escapeHtml(p.desc)}</p>
       <div class="product-bottom">
         <strong>${escapeHtml(p.price)}</strong>
-        <button class="detail-btn" data-id="${escapeHtml(p.dbId)}">Detail →</button>
+        <button type="button" class="detail-btn" data-id="${escapeHtml(p.dbId)}">Detail →</button>
       </div>
     </div>
   </article>`;
@@ -138,6 +142,35 @@ function renderProducts() {
     );
 }
 
+function formatSpecItem(spec) {
+  if (typeof spec === "string" || typeof spec === "number") {
+    return String(spec).trim();
+  }
+
+  if (spec && typeof spec === "object") {
+    const label =
+      spec.label ?? spec.key ?? spec.title ?? spec.name ?? spec.spec ?? "";
+    const value =
+      spec.value ??
+      spec.val ??
+      spec.detail ??
+      spec.description ??
+      spec.text ??
+      "";
+
+    if (label && value) return `${label}: ${value}`;
+    if (value) return String(value);
+    if (label) return String(label);
+
+    const entries = Object.entries(spec)
+      .filter(([, v]) => v !== null && v !== undefined && v !== "")
+      .map(([k, v]) => `${k}: ${v}`);
+    if (entries.length) return entries.join(" - ");
+  }
+
+  return "";
+}
+
 function openModal(dbId) {
   const p = PRODUCTS.find((x) => x.dbId === dbId);
   if (!p) return;
@@ -171,13 +204,17 @@ function openModal(dbId) {
         <ul>
           ${
             p.specs.length
-              ? p.specs.map((s) => `<li>${escapeHtml(s)}</li>`).join("")
+              ? p.specs
+                  .map(formatSpecItem)
+                  .filter(Boolean)
+                  .map((item) => `<li>${escapeHtml(item)}</li>`)
+                  .join("") ||
+                "<li>Spesifikasi dapat dikonsultasikan dengan tim pengadaan.</li>"
               : "<li>Spesifikasi dapat dikonsultasikan dengan tim pengadaan.</li>"
           }
         </ul>
 
         <div class="modal-actions">
-
           <a
             class="btn btn-primary"
             href="${waLink(
@@ -196,7 +233,6 @@ function openModal(dbId) {
           >
             ↓ &nbsp; Download Katalog PDF
           </a>
-
         </div>
       </div>
     </div>
